@@ -6,10 +6,15 @@ function App() {
   const [searchTerm, setSearchTerm] = useState('');
 
   const filteredProducts = useMemo(() => {
-    return products.filter(product =>
-      product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      product.category.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const searchLower = searchTerm.toLowerCase();
+    return products.filter(product => {
+      const supplier = suppliers.find(s => s.id === product.supplierId);
+      return (
+        product.name.toLowerCase().includes(searchLower) ||
+        product.category.toLowerCase().includes(searchLower) ||
+        (supplier && supplier.name.toLowerCase().includes(searchLower))
+      );
+    });
   }, [searchTerm]);
 
   const groupedProducts = useMemo(() => {
