@@ -118,7 +118,7 @@ function App() {
       </main >
 
       <footer style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-dim)', borderTop: '1px solid var(--card-border)', marginTop: '4rem' }}>
-        <p>&copy; 2025 Morocco Market Hub - Powered by Premium AI</p>
+        <p>&copy; 2025 Morocco Market Hub - Premium Moroccan Product Hub</p>
       </footer>
     </div >
   );
