@@ -12,6 +12,7 @@ function App() {
       return (
         product.name.toLowerCase().includes(searchLower) ||
         product.category.toLowerCase().includes(searchLower) ||
+        product.price.toLowerCase().includes(searchLower) ||
         (supplier && supplier.name.toLowerCase().includes(searchLower))
       );
     });
