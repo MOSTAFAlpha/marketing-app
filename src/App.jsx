@@ -109,17 +109,17 @@ function App() {
             );
           })
         ) : (
-          <div style={{ textAlign: 'center', padding: '5rem', color: var(--text-dim)}}>
-        <h2 style={{ fontSize: '2rem', marginBottom: '1rem' }}>Aucun produit trouvé</h2>
-        <p>Essayez une autre recherche comme "TV", "Phone" ou "Samsung".</p>
-    </div>
-  )
-}
+          <div style={{ textAlign: 'center', padding: '5rem', color: 'var(--text-dim)' }}>
+            <h2 style={{ fontSize: '2rem', marginBottom: '1rem' }}>Aucun produit trouvé</h2>
+            <p>Essayez une autre recherche comme "TV", "Phone" ou "Samsung".</p>
+          </div>
+        )
+        }
       </main >
 
-  <footer style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-dim)', borderTop: '1px solid var(--card-border)', marginTop: '4rem' }}>
-    <p>&copy; 2025 Morocco Market Hub - Powered by Premium AI</p>
-  </footer>
+      <footer style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-dim)', borderTop: '1px solid var(--card-border)', marginTop: '4rem' }}>
+        <p>&copy; 2025 Morocco Market Hub - Powered by Premium AI</p>
+      </footer>
     </div >
   );
 }
