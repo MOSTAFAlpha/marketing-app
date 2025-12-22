@@ -5,7 +5,7 @@ export const products = [
         price: '12990 DH',
         supplierId: 'electroplanet',
         image: 'https://images.samsung.com/is/image/samsung/p6pim/nl/2401/gb/sm-s928bztheub/sm-s928bztheub-1.png?$650_519_PNG$',
-        category: 'Smarphone'
+        category: 'Smartphone'
     },
     {
         id: 2,
