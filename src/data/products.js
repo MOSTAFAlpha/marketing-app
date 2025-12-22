@@ -46,5 +46,53 @@ export const products = [
         supplierId: 'tangerois',
         image: 'https://gmedia.playstation.com/is/image/SIEPDC/ps5-product-thumbnail-01-en-14sep21?$facebook$',
         category: 'Gaming'
+    },
+    {
+        id: 7,
+        name: 'Adaptateur USB-C vers HDMI',
+        price: '199 DH',
+        supplierId: 'electroplanet',
+        image: 'https://m.media-amazon.com/images/I/61ni3t1ryQL._AC_UF894,1000_QL80_.jpg',
+        category: 'Adaptateur'
+    },
+    {
+        id: 8,
+        name: 'Adaptateur Secteur Universel',
+        price: '89 DH',
+        supplierId: 'marjane',
+        image: 'https://m.media-amazon.com/images/I/71Rt1CjrHiL._AC_UF894,1000_QL80_.jpg',
+        category: 'Adaptateur'
+    },
+    {
+        id: 9,
+        name: 'Chargeur Rapide Samsung 45W',
+        price: '349 DH',
+        supplierId: 'electroplanet',
+        image: 'https://images.samsung.com/is/image/samsung/p6pim/ma/ep-ta845xbegww/gallery/ma-45w-pd-adapter-with-cable-ep-ta845-ep-ta845xbegww-530654045?$650_519_PNG$',
+        category: 'Chargeur'
+    },
+    {
+        id: 10,
+        name: 'Cable HDMI 2.1 4K',
+        price: '149 DH',
+        supplierId: 'jumia',
+        image: 'https://m.media-amazon.com/images/I/61o0oXQhDYL._AC_UF894,1000_QL80_.jpg',
+        category: 'Cable'
+    },
+    {
+        id: 11,
+        name: 'Multiprise Parafoudre 6 Prises',
+        price: '179 DH',
+        supplierId: 'marjane',
+        image: 'https://m.media-amazon.com/images/I/71f0Z1fYmzL._AC_UF894,1000_QL80_.jpg',
+        category: 'Electricite'
+    },
+    {
+        id: 12,
+        name: 'Casque Bluetooth Sony WH-1000XM5',
+        price: '3990 DH',
+        supplierId: 'tangerois',
+        image: 'https://www.sony.ma/image/5d02da5df552836db894cead8a68f5f3?fmt=png-alpha&wid=960',
+        category: 'Audio'
     }
 ];
