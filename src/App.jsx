@@ -1,163 +1,342 @@
-import { useState } from 'react';
-import { suppliers } from './data/suppliers';
+import { useState, useEffect } from 'react';
+import SettingsModal from './components/SettingsModal';
+import SearchHeader from './components/SearchHeader';
+import ResultsList from './components/ResultsList';
+import SavedLeads from './components/SavedLeads';
+import ActionFloatingBar from './components/ActionFloatingBar';
 
 function App() {
-  const [products, setProducts] = useState('');
-  const [selectedSuppliers, setSelectedSuppliers] = useState([]);
-  const [step, setStep] = useState(1); // 1: Enter products, 2: Select suppliers
+  const [searchTerm, setSearchTerm] = useState('');
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notif, setNotif] = useState(null);
+  const [selectedItems, setSelectedItems] = useState(new Set());
+  const [showSettings, setShowSettings] = useState(false);
+  const [activeTab, setActiveTab] = useState('search'); // 'search' | 'saved'
 
-  const toggleSupplier = (supplierId) => {
-    setSelectedSuppliers(prev =>
-      prev.includes(supplierId)
-        ? prev.filter(id => id !== supplierId)
-        : [...prev, supplierId]
-    );
+  // Contacts state: mapping URL -> extraction info
+  const [contacts, setContacts] = useState({});
+
+  // Settings management
+  const [settings, setSettings] = useState(() => {
+    const saved = localStorage.getItem('hub_settings');
+    return saved ? JSON.parse(saved) : {
+      companyName: 'SOLO ELECTRONIQUE',
+      contactName: 'Mostafa Lafrindi',
+      phone: '0663744564',
+      email: 'mostafa.lafrindi@gmail.com',
+      messageTemplate: "Bonjour, je suis {name} de la société {company}, je souhaite connaître les prix de ces produits : {products}. Pouvez-vous m'envoyer le devis ?"
+    };
+  });
+
+  // Saved Leads Management
+  const [savedLeads, setSavedLeads] = useState(() => {
+    const saved = localStorage.getItem('hub_saved_leads');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('hub_settings', JSON.stringify(settings));
+  }, [settings]);
+
+  useEffect(() => {
+    localStorage.setItem('hub_saved_leads', JSON.stringify(savedLeads));
+  }, [savedLeads]);
+
+  const showNotification = (msg, type = 'success') => {
+    setNotif({ msg, type });
+    setTimeout(() => setNotif(null), 4000);
   };
 
-  const selectAll = () => {
-    if (selectedSuppliers.length === suppliers.length) {
-      setSelectedSuppliers([]);
-    } else {
-      setSelectedSuppliers(suppliers.map(s => s.id));
+  const handleSearch = async (e) => {
+    e.preventDefault();
+    if (!searchTerm.trim()) return;
+
+    setLoading(true);
+    setError('');
+    setResults(null);
+    setSelectedItems(new Set());
+    // Don't clear contacts to allow caching if user searches same thing? 
+    // Actually better to clear for fresh context or keep cache. Let's keep cache but maybe clear if it gets too big.
+    // For now simple: keep.
+
+    try {
+      const query = searchTerm.toLowerCase().includes('maroc') ? searchTerm : `${searchTerm} maroc`;
+      const response = await fetch(`http://localhost:3001/api/search?q=${encodeURIComponent(query)}`);
+      if (!response.ok) throw new Error('Erreur serveur');
+      const data = await response.json();
+      setResults(data);
+      setActiveTab('search');
+    } catch (err) {
+      setError('Erreur de connexion au serveur backend (3001).');
+    } finally {
+      setLoading(false);
     }
   };
 
-  const sendWhatsApp = (supplier) => {
-    const message = encodeURIComponent(
-      `Bonjour ${supplier.name},\n\n` +
-      `Je souhaite demander un devis pour les produits suivants :\n\n` +
-      `${products}\n\n` +
-      `Merci de me communiquer vos prix et disponibilités.\n\n` +
-      `Cordialement.`
-    );
-    window.open(`https://wa.me/${supplier.whatsapp}?text=${message}`, '_blank');
+  const extractInfo = async (url) => {
+    if (contacts[url]) return;
+
+    setContacts(prev => ({ ...prev, [url]: { loading: true, emails: [], phones: [] } }));
+
+    try {
+      const response = await fetch(`http://localhost:3001/api/extract?url=${encodeURIComponent(url)}&q=${encodeURIComponent(searchTerm)}`);
+      const data = await response.json();
+      setContacts(prev => ({
+        ...prev,
+        [url]: { ...data, loading: false }
+      }));
+    } catch (err) {
+      setContacts(prev => ({
+        ...prev,
+        [url]: { emails: [], phones: [], loading: false, error: true }
+      }));
+    }
   };
 
-  const sendEmail = (supplier) => {
-    const subject = encodeURIComponent(`Demande de devis`);
-    const body = encodeURIComponent(
-      `Bonjour ${supplier.name},\n\n` +
-      `Je souhaite demander un devis pour les produits suivants :\n\n` +
-      `${products}\n\n` +
-      `Merci de me communiquer vos prix et disponibilités.\n\n` +
-      `Cordialement.`
-    );
-    window.location.href = `mailto:${supplier.email}?subject=${subject}&body=${body}`;
+  const toggleSelect = (item) => {
+    const newSelected = new Set(selectedItems);
+    if (newSelected.has(item.link)) {
+      newSelected.delete(item.link);
+    } else {
+      newSelected.add(item.link);
+      extractInfo(item.link);
+    }
+    setSelectedItems(newSelected);
   };
 
-  const sendToAll = (method) => {
-    const suppliersToContact = suppliers.filter(s => selectedSuppliers.includes(s.id));
-    suppliersToContact.forEach((supplier, index) => {
-      setTimeout(() => {
-        if (method === 'whatsapp') {
-          sendWhatsApp(supplier);
-        } else {
-          sendEmail(supplier);
-        }
-      }, index * 500);
+  const getDomain = (url) => {
+    try {
+      return new URL(url).hostname.replace('www.', '');
+    } catch {
+      return '';
+    }
+  };
+
+  const handleExportCSV = (leads) => {
+    if (!leads || leads.length === 0) return;
+
+    const headers = ['Title', 'Website', 'Phones', 'Emails', 'Price', 'Relevance'];
+    const csvContent = [
+      headers.join(','),
+      ...leads.map(lead => {
+        // Escape quotes in strings
+        const escape = (text) => (text || '').toString().replace(/"/g, '""');
+
+        const title = `"${escape(lead.product?.title || lead.title)}"`;
+        const link = `"${escape(lead.link)}"`;
+        const phones = `"${escape((lead.phones || []).join('; '))}"`;
+        const emails = `"${escape((lead.emails || []).join('; '))}"`;
+        const price = `"${escape(lead.product?.price)}"`;
+        const relevance = `"${lead.relevance || 0}"`;
+
+        return `${title},${link},${phones},${emails},${price},${relevance}`;
+      })
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `leads_export_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showNotification('Export CSV téléchargé !');
+  };
+
+  const handleBulkAction = async (type, data = null) => {
+    // Determine the source of data: either selectedItems from search, or passed data (from Saved Leads)
+    let targets = [];
+
+    if (activeTab === 'search') {
+      if (type === 'save') {
+        const leadsToSave = results.items
+          .filter(item => selectedItems.has(item.link))
+          .map(item => {
+            const info = contacts[item.link] || {};
+            return { ...item, ...info, savedAt: new Date().toISOString() };
+          });
+
+        const newSaved = [...savedLeads];
+        let count = 0;
+        leadsToSave.forEach(lead => {
+          if (!newSaved.some(s => s.link === lead.link)) {
+            newSaved.push(lead);
+            count++;
+          }
+        });
+        setSavedLeads(newSaved);
+        showNotification(`${count} Leads sauvegardés !`);
+        setSelectedItems(new Set());
+        return;
+      }
+
+      targets = results.items.filter(item => selectedItems.has(item.link)).map(item => {
+        return { ...item, ...contacts[item.link] };
+      });
+    } else {
+      // Saved Leads Action
+      if (type === 'export_all') {
+        handleExportCSV(savedLeads);
+        return;
+      }
+      if (type === 'export') {
+        // Export specific passed leads
+        handleExportCSV(savedLeads.filter(l => data.includes(l.link)));
+        return;
+      }
+    }
+
+
+    const tasks = new Map();
+    targets.forEach(info => {
+      let key;
+      if (type === 'whatsapp') {
+        key = info.phones?.[0] || settings.phone;
+      } else {
+        key = info.emails?.[0] || settings.email;
+      }
+
+      if (!tasks.has(key)) {
+        tasks.set(key, { products: [] });
+      }
+      const displayTitle = info.product?.title || info.title;
+      tasks.get(key).products.push(displayTitle);
     });
+
+    for (const [key, data] of tasks.entries()) {
+      const productsText = data.products.join(', ');
+
+      if (type === 'whatsapp') {
+        const msg = settings.messageTemplate
+          .replace('{name}', settings.contactName)
+          .replace('{company}', settings.companyName)
+          .replace('{products}', productsText);
+        const formattedPhone = key.toString().replace(/\D/g, '').replace(/^0/, '212'); // Minimal formatting
+        const url = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(msg)}`;
+        window.open(url, '_blank');
+      } else if (type === 'email') {
+        const subject = `Demande de devis - ${settings.companyName}`;
+        const text = settings.messageTemplate
+          .replace('{name}', settings.contactName)
+          .replace('{company}', settings.companyName)
+          .replace('{products}', productsText) + `\n\nCordialement,\n${settings.contactName}\n${settings.phone}`;
+
+        try {
+          const response = await fetch('http://localhost:3001/api/send-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ to: key, subject, text })
+          });
+          if (response.ok) showNotification(`📧 Email envoyé !`);
+        } catch (err) {
+          showNotification(`❌ Erreur d'envoi`, 'error');
+        }
+      }
+    }
   };
 
   return (
     <div className="container">
-      <header className="animate-fade">
-        <h1 className="logo-text">Morocco Market Hub</h1>
-        <p style={{ color: 'var(--text-dim)', fontSize: '1.1rem' }}>
-          Demandez des devis aux fournisseurs marocains en quelques clics
-        </p>
-      </header>
+      <SettingsModal
+        show={showSettings}
+        onClose={() => setShowSettings(false)}
+        settings={settings}
+        setSettings={setSettings}
+      />
+
+      {notif && (
+        <div className="api-warning animate-slide-up" style={{
+          position: 'fixed', top: '20px', right: '20px', zIndex: 1000, margin: 0,
+          background: notif.type === 'error' ? 'rgba(239, 68, 68, 0.9)' : 'rgba(16, 185, 129, 0.9)',
+          color: 'white', border: 'none', boxShadow: 'var(--shadow-lg)', padding: '1rem 2rem', borderRadius: '1rem'
+        }}>
+          {notif.msg}
+        </div>
+      )}
+
+      <SearchHeader
+        searchTerm={searchTerm}
+        setSearchTerm={setSearchTerm}
+        handleSearch={handleSearch}
+        loading={loading}
+        onOpenSettings={() => setShowSettings(true)}
+      />
+
+      {/* Tabs */}
+      <div style={{ display: 'flex', justifyContent: 'center', gap: '2rem', marginBottom: '2rem' }}>
+        <button
+          className={`btn-action ${activeTab === 'search' ? 'active' : ''}`}
+          onClick={() => setActiveTab('search')}
+          style={{ padding: '0.8rem 2rem', fontSize: '1.1rem' }}
+        >
+          🔍 Recherche Market
+        </button>
+        <button
+          className={`btn-action ${activeTab === 'saved' ? 'active' : ''}`}
+          onClick={() => setActiveTab('saved')}
+          style={{ padding: '0.8rem 2rem', fontSize: '1.1rem' }}
+        >
+          📂 Mes Leads ({savedLeads.length})
+        </button>
+      </div>
 
       <main>
-        {/* Step 1: Enter Products */}
-        {step === 1 && (
-          <div className="step-container animate-fade">
-            <h2 className="step-title">
-              <span className="step-number">1</span>
-              Entrez les produits que vous recherchez
-            </h2>
-            <textarea
-              className="product-input"
-              placeholder="Exemple:&#10;- 10x Adaptateur USB-C&#10;- 5x Cable HDMI 2m&#10;- 2x Chargeur iPhone 20W"
-              value={products}
-              onChange={(e) => setProducts(e.target.value)}
-              rows={6}
-            />
-            <button
-              className="btn btn-primary btn-large"
-              onClick={() => setStep(2)}
-              disabled={!products.trim()}
-            >
-              Continuer →
-            </button>
+        {error && (
+          <div className="api-warning animate-slide-up">
+            <p>⚠️ {error}</p>
           </div>
         )}
 
-        {/* Step 2: Select Suppliers & Send */}
-        {step === 2 && (
-          <div className="step-container animate-fade">
-            <button className="btn-back" onClick={() => setStep(1)}>
-              ← Modifier les produits
-            </button>
-
-            <div className="products-summary">
-              <h3>Produits demandés :</h3>
-              <pre>{products}</pre>
-            </div>
-
-            <h2 className="step-title">
-              <span className="step-number">2</span>
-              Sélectionnez les fournisseurs
-            </h2>
-
-            <button className="btn btn-secondary" onClick={selectAll}>
-              {selectedSuppliers.length === suppliers.length ? 'Désélectionner tout' : 'Sélectionner tout'}
-            </button>
-
-            <div className="supplier-list">
-              {suppliers.map(supplier => (
-                <div
-                  key={supplier.id}
-                  className={`supplier-item ${selectedSuppliers.includes(supplier.id) ? 'selected' : ''}`}
-                  onClick={() => toggleSupplier(supplier.id)}
-                >
-                  <div className="supplier-checkbox">
-                    {selectedSuppliers.includes(supplier.id) && '✓'}
-                  </div>
-                  <img src={supplier.logo} alt={supplier.name} className="supplier-item-logo" />
-                  <div className="supplier-item-info">
-                    <h4>{supplier.name}</h4>
-                    <p>{supplier.description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {selectedSuppliers.length > 0 && (
-              <div className="send-section animate-fade">
-                <h3>Envoyer la demande de devis à {selectedSuppliers.length} fournisseur(s)</h3>
-                <div className="send-buttons">
-                  <button className="btn btn-whatsapp btn-large" onClick={() => sendToAll('whatsapp')}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.52-2.961-2.634-.087-.114-.708-.941-.708-1.792s.448-1.27.607-1.446c.159-.176.347-.22.462-.22s.231.004.332.009c.107.004.252-.041.396.3.145.341.497 1.213.542 1.303.044.089.073.193.014.305-.058.113-.087.185-.174.284l-.261.306c-.087.089-.178.185-.078.356.101.171.445.733.953 1.185.656.581 1.208.761 1.381.846.171.085.271.07.371-.044s.434-.506.551-.681c.115-.175.231-.145.39-.085s1.012.478 1.185.564c.173.085.289.129.332.196.044.067.044.385-.098.791z" />
-                    </svg>
-                    Envoyer via WhatsApp
-                  </button>
-                  <button className="btn btn-email btn-large" onClick={() => sendToAll('email')}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                      <polyline points="22,6 12,13 2,6"></polyline>
-                    </svg>
-                    Envoyer via Email
-                  </button>
-                </div>
-              </div>
-            )}
+        {loading && (
+          <div className="loading animate-slide-up">
+            <div className="shimmer"></div>
+            <p style={{ color: 'var(--text-dim)' }}>Scan du marché en cours...</p>
           </div>
+        )}
+
+        {activeTab === 'search' && !loading && (
+          <>
+            {!results ? (
+              !error && (
+                <div className="welcome-section animate-slide-up">
+                  <span className="welcome-icon">🎯</span>
+                  <h2>Comparez & Prospectez en masse</h2>
+                  <p>Sélectionnez vos fournisseurs pour extraire leurs contacts automatiquement.</p>
+                </div>
+              )
+            ) : (
+              <ResultsList
+                results={results}
+                contacts={contacts}
+                selectedItems={selectedItems}
+                toggleSelect={toggleSelect}
+                getDomain={getDomain}
+              />
+            )}
+          </>
+        )}
+
+        {activeTab === 'saved' && (
+          <SavedLeads
+            savedLeads={savedLeads}
+            setSavedLeads={setSavedLeads}
+            onAction={handleBulkAction}
+          />
         )}
       </main>
 
-      <footer style={{ textAlign: 'center', padding: '3rem 0', color: 'var(--text-dim)', borderTop: '1px solid var(--card-border)', marginTop: '4rem' }}>
-        <p>&copy; 2025 Morocco Market Hub - Demandes de devis simplifiées</p>
+      {activeTab === 'search' && (
+        <ActionFloatingBar
+          selectedCount={selectedItems.size}
+          onAction={handleBulkAction}
+        />
+      )}
+
+      <footer style={{ marginTop: '4rem', opacity: 0.5, textAlign: 'center', padding: '2rem' }}>
+        <p>&copy; 2025 Morocco Market Hub • SOLO ELECTRONIQUE Strategy</p>
       </footer>
     </div>
   );
